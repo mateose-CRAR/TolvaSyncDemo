@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="es-AR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tolva Sync · Control de Carga en Vivo</title>
+  <!-- Google Fonts: Barlow Condensed, Inter, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bgBase: '#0A0D09',
+            surface: '#121611',
+            surfaceAlt: '#171C15',
+            borderLine: '#263022',
+            harvest: '#FACC15',
+            laser: '#A3E635',
+            danger: '#EF4444',
+            tolvaRed: '#F43F5E',
+            tolvaGreen: '#22C55E',
+            txtMain: '#F8FAF7',
+            txtMuted: '#8F9E88',
+          },
+          fontFamily: {
+            display: ['"Barlow Condensed"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Fondo con grilla topográfica / telemetría sutil */
+    body {
+      background-color: #0A0D09;
+      background-image:
+        linear-gradient(to right, rgba(163, 230, 53, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(163, 230, 53, 0.03) 1px, transparent 1px),
+        radial-gradient(ellipse at 50% 0%, rgba(163, 230, 53, 0.07) 0%, transparent 60%);
+      background-size: 32px 32px, 32px 32px, 100% 100%;
+      color: #F8FAF7;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Micro-animaciones de pulso y sincronización */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      50% { transform: scale(1.15); opacity: 0.4; }
+      100% { transform: scale(0.95); opacity: 0.9; }
+    }
+    .sync-pulse {
+      animation: pulse-ring 1.8s ease-in-out infinite;
+    }
+
+    @keyframes beam-flash {
+      0% { transform: scaleX(0); opacity: 1; }
+      50% { transform: scaleX(1); opacity: 1; }
+      100% { transform: scaleX(1); opacity: 0.25; }
+    }
+    .beam-active {
+      animation: beam-flash 0.55s ease-out forwards;
+    }
+
+    @keyframes danger-blink {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); border-color: #EF4444; }
+      50% { box-shadow: 0 0 22px 2px rgba(239, 68, 68, 0.65); border-color: #FCA5A5; }
+    }
+    .danger-pulse {
+      animation: danger-blink 1.2s ease-in-out infinite;
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0A0D09;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #263022;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3B4935;
+    }
+
+    /* Marco tipo teléfono rugerizado en vista Dual */
+    .rugged-phone {
+      background: #121611;
+      border: 2px solid #263022;
+      box-shadow:
+        0 20px 50px -15px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    /* Transición suave en niveles SVG */
+    .svg-fill-transition {
+      transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), height 0.5s cubic-bezier(0.22, 1, 0.36, 1), y 0.5s cubic-bezier(0.22, 1, 0.36, 1), fill 0.35s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER PRINCIPAL ==================== -->
+  <header class="sticky top-0 z-40 border-b border-borderLine bg-bgBase/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Logo + Lote -->
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- Logo SVG propio de Tolva Sync -->
+        <div class="flex items-center gap-2 shrink-0">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Tolva Sync">
+            <rect width="36" height="36" rx="9" fill="#171C15" stroke="#263022" stroke-width="1.5"/>
+            <path d="M7 9H29L22.5 18.5V27.5L13.5 24.5V18.5L7 9Z" fill="#0A0D09" stroke="#FACC15" stroke-width="2" stroke-linejoin="round"/>
+            <rect x="16.5" y="13" width="3" height="10" rx="1.5" fill="#A3E635"/>
+            <circle cx="18" cy="11" r="1.4" fill="#FACC15"/>
+          </svg>
+          <div class="leading-none">
+            <div class="font-display font-extrabold text-xl tracking-wide text-txtMain">
+              TOLVA<span class="text-laser">SYNC</span>
+            </div>
+            <div class="font-mono text-[10px] text-txtMuted tracking-wider uppercase">Telemetría de Cosecha</div>
+          </div>
+        </div>
+
+        <!-- Selector de Lote -->
+        <div class="hidden sm:block h-7 w-px bg-borderLine"></div>
+        <select id="lotSelector" aria-label="Seleccionar lote activo"
+          class="bg-surfaceAlt border border-borderLine text-txtMain font-mono text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-laser transition max-w-[230px] sm:max-w-none truncate cursor-pointer">
+        </select>
+      </div>
+
+      <!-- Controles de derecha: Conectividad + Sonido + Reiniciar -->
+      <div class="flex items-center gap-2">
+        <button id="connectivityBtn" type="button"
+          class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border font-mono text-[11px] font-semibold transition active:scale-95">
+          <span id="connDot" class="w-2 h-2 rounded-full"></span>
+          <span id="connText"></span>
+          <span id="pendingBadge" class="hidden px-1.5 py-0.5 rounded bg-harvest/20 text-harvest text-[10px] font-bold"></span>
+        </button>
+
+        <button id="soundToggleBtn" type="button" title="Activar/desactivar sonido"
+          class="p-2 rounded-lg border border-borderLine bg-surfaceAlt text-txtMuted hover:text-txtMain hover:border-laser/50 transition active:scale-95">
+          <svg id="soundIconOn" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <svg id="soundIconOff" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+        </button>
+
+        <button id="resetDemoBtn" type="button" title="Reiniciar demo a valores iniciales"
+          class="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-borderLine bg-surfaceAlt text-txtMuted hover:text-harvest hover:border-harvest/40 font-mono text-[11px] transition active:scale-95">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          Reiniciar Demo
+        </button>
+      </div>
+    </div>
+
+    <!-- Segmented Control de Modos -->
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 pb-2.5">
+      <div class="grid grid-cols-3 gap-1.5 bg-surface p-1 rounded-xl border border-borderLine">
+        <button data-view="dual" class="view-tab py-2 px-2 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide uppercase transition flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="2" y="4" width="8" height="16" rx="1.5"/>
+            <rect x="14" y="4" width="8" height="16" rx="1.5"/>
+            <path d="M10 12h4" stroke-dasharray="2 1"/>
+          </svg>
+          <span>Demo Dual <span class="hidden sm:inline">(2 Tolvas)</span></span>
+        </button>
+        <button data-view="cabin" class="view-tab py-2 px-2 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide uppercase transition flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="5" y="2" width="14" height="20" rx="2"/>
+            <line x1="12" y1="18" x2="12.01" y2="18"/>
+          </svg>
+          <span>Modo Cabina</span>
+        </button>
+        <button data-view="owner" class="view-tab py-2 px-2 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide uppercase transition flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M3 3v18h18"/>
+            <path d="M7 16l4-4 4 4 5-6"/>
+          </svg>
+          <span>Vista Dueño</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENEDOR PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <!-- Vista 1: DEMO DUAL (2 TELÉFONOS) -->
+    <section id="view-dual" class="space-y-5"></section>
+
+    <!-- Vista 2: MODO CABINA (1 TELÉFONO XL) -->
+    <section id="view-cabin" class="hidden max-w-xl mx-auto space-y-4"></section>
+
+    <!-- Vista 3: VISTA DUEÑO (DASHBOARD EJECUTIVO) -->
+    <section id="view-owner" class="hidden space-y-5"></section>
+  </main>
+
+  <!-- ==================== PIE DE PÁGINA ==================== -->
+  <footer class="border-t border-borderLine bg-surface/60 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-txtMuted font-mono">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-laser sync-pulse"></span>
+        <span>Demo Interactiva Tolva Sync · Probá tocando cualquier descarga o abriendo en 2 pestañas</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="resetDemoBtnFooter" type="button" class="text-harvest hover:underline">Reiniciar Demo</button>
+        <span class="text-borderLine">|</span>
+        <span>Santa Fe · Argentina</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-sm px-3"></div>
+
+  <!-- ==================== MODAL: DESPACHO DE CAMIÓN ==================== -->
+  <div id="dispatchModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-borderLine rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-borderLine flex items-center justify-between bg-surfaceAlt">
+        <div>
+          <h3 class="font-display font-bold text-2xl uppercase tracking-wide text-txtMain">Cerrar y Despachar Camión</h3>
+          <p id="dispatchModalSub" class="font-mono text-xs text-txtMuted"></p>
+        </div>
+        <button id="closeDispatchModal" type="button" class="p-1.5 rounded-lg text-txtMuted hover:text-txtMain hover:bg-borderLine/40">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div id="dispatchSummaryGrid" class="grid grid-cols-2 gap-2.5"></div>
+        <div class="space-y-3">
+          <div>
+            <label class="block font-mono text-[11px] uppercase text-txtMuted mb-1">N° Carta de Porte (opcional)</label>
+            <input id="dispatchPorte" type="text" placeholder="Ej: CP-0001-048912"
+              class="w-full bg-bgBase border border-borderLine rounded-xl px-3.5 py-2.5 font-mono text-sm text-txtMain focus:outline-none focus:border-laser" />
+          </div>
+          <div>
+            <label class="block font-mono text-[11px] uppercase text-txtMuted mb-1">Nombre del Chofer (opcional)</label>
+            <input id="dispatchDriver" type="text" placeholder="Ej: Roberto Gómez"
+              class="w-full bg-bgBase border border-borderLine rounded-xl px-3.5 py-2.5 text-sm text-txtMain focus:outline-none focus:border-laser" />
+          </div>
+        </div>
+        <div class="flex gap-2.5 pt-2">
+          <button id="cancelDispatchBtn" type="button" class="flex-1 py-3 rounded-xl border border-borderLine bg-surfaceAlt font-display font-bold text-lg uppercase text-txtMuted hover:text-txtMain transition">
+            Cancelar
+          </button>
+          <button id="confirmDispatchBtn" type="button" class="flex-1 py-3 rounded-xl bg-laser text-bgBase font-display font-extrabold text-lg uppercase hover:brightness-110 transition active:scale-[0.98]">
+            Confirmar Salida
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PARTE NOCTURNO WHATSAPP ==================== -->
+  <div id="whatsappModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-borderLine rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-borderLine flex items-center justify-between bg-surfaceAlt">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-full bg-tolvaGreen/20 border border-tolvaGreen/40 flex items-center justify-center text-tolvaGreen">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+          </div>
+          <div>
+            <h3 class="font-display font-bold text-xl uppercase text-txtMain">Parte Nocturno · WhatsApp</h3>
+            <p class="font-mono text-[11px] text-txtMuted">Listo para enviar al dueño o cliente</p>
+          </div>
+        </div>
+        <button id="closeWaModal" type="button" class="p-1.5 rounded-lg text-txtMuted hover:text-txtMain hover:bg-borderLine/40">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="bg-[#0B141A] border border-borderLine rounded-xl p-4 font-mono text-xs text-[#E9EDEF] whitespace-pre-wrap leading-relaxed max-h-80 overflow-y-auto" id="waPreviewText"></div>
+        <button id="copyWaBtn" type="button" class="w-full py-3 rounded-xl bg-tolvaGreen text-bgBase font-display font-extrabold text-lg uppercase flex items-center justify-center gap-2 hover:brightness-110 transition active:scale-[0.98]">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="9" y="9" width="13" height="13" rx="2"/>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+          <span id="copyWaBtnLabel">Copiar mensaje para WhatsApp</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LÓGICA DE APLICACIÓN ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'tolva_sync_demo_state_v1';
+      const CHANNEL_NAME = 'tolva_sync_demo_v1';
+      const QUICK_PRESETS = [3800, 6000, 8200, 9500];
+      const CAPACITIES = [30000, 33000, 45000];
+
+      const LOTS = {
+        aurora: { id: 'aurora', name: 'LOTE 4 · LA AURORA', crop: 'SOJA 1RA', ha: 120 },
+        molino: { id: 'molino', name: 'LOTE 7 · EL MOLINO', crop: 'MAÍZ', ha: 95 },
+      };
+
+      const TOLVAS = {
+        red: { id: 'red', name: 'TOLVA ROJA', driver: 'JUAN', color: '#F43F5E', badgeBg: 'bg-tolvaRed/15 border-tolvaRed/50 text-tolvaRed' },
+        green: { id: 'green', name: 'TOLVA VERDE', driver: 'MARCOS', color: '#22C55E', badgeBg: 'bg-tolvaGreen/15 border-tolvaGreen/50 text-laser' },
+      };
+
+      function getInitialState() {
+        return {
+          activeLotId: 'aurora',
+          activeView: 'dual', // 'dual' | 'cabin' | 'owner'
+          cabinTolva: 'red',
+          isOnline: false, // Inicia en modo lote offline para lucir la propuesta P2P
+          soundEnabled: true,
+          destination: 'truck', // 'truck' | 'bag-1' | 'bag-2' | ...
+          activeTruck: {
+            number: 3,
+            plate: 'AB 492 CD',
+            tara: 14500,
+            capacity: 30000,
+            loaded: 21800,
+          },
+          dispatchedTrucks: [
+            {
+              number: 1,
+              plate: 'AD 104 KL',
+              tara: 14200,
+              capacity: 30000,
+              loaded: 26100,
+              method: 'Planilla papel',
+              porte: 'CP-0001-048801',
+              driver: 'D. Pereyra',
+              time: '10:42',
+            },
+            {
+              number: 2,
+              plate: 'AE 882 MN',
+              tara: 14600,
+              capacity: 30000,
+              loaded: 29850,
+              method: 'Tolva Sync',
+              porte: 'CP-0001-048844',
+              driver: 'L. Sánchez',
+              time: '12:15',
+            },
+          ],
+          siloBags: [
+            { id: 'bag-1', name: 'SILOBOLSA #01', capacity: 200000, loaded: 185400 },
+            { id: 'bag-2', name: 'SILOBOLSA #02', capacity: 200000, loaded: 94200 },
+          ],
+          history: [
+            {
+              id: 'h-2',
+              time: '13:58',
+              tolva: 'green',
+              destinationType: 'truck',
+              destinationLabel: 'CAMIÓN #03',
+              kg: 12000,
+              syncStatus: 'P2P',
+            },
+            {
+              id: 'h-1',
+              time: '13:34',
+              tolva: 'red',
+              destinationType: 'truck',
+              destinationLabel: 'CAMIÓN #03',
+              kg: 9800,
+              syncStatus: 'P2P',
+            },
+          ],
+          pendingQueue: 0,
+          lastSyncFlash: 0,
+          selectedAmounts: {
+            red: 6000,
+            green: 8200,
+          },
+        };
+      }
+
+      let state = loadState();
+      const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign(getInitialState(), parsed);
+          }
+        } catch (err) {
+          console.warn('Error cargando estado:', err);
+        }
+        return getInitialState();
+      }
+
+      function saveAndBroadcast(broadcast = true) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.warn('Error guardando estado:', err);
+        }
+        if (broadcast && channel) {
+          channel.postMessage({ type: 'STATE_UPDATE', payload: state });
+        }
+      }
+
+      if (channel) {
+        channel.onmessage = (event) => {
+          if (event.data && event.data.type === 'STATE_UPDATE') {
+            state = event.data.payload;
+            renderAll();
+            triggerSyncBeam();
+          }
+        };
+      }
+
+      // ==================== UTILIDADES ====================
+      function fmtKg(num) {
+        return Math.round(num).toLocaleString('es-AR');
+      }
+
+      function nowHHMM() {
+        const d = new Date();
+        return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
+      }
+
+      // Audio sutil con Web Audio API
+      let audioCtx = null;
+      function playTone(type = 'tap') {
+        if (!state.soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+
+          const now = audioCtx.currentTime;
+          if (type === 'tap') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.start(now);
+            osc.stop(now + 0.12);
+          } else if (type === 'perfect') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(587.33, now);
+            osc.frequency.setValueAtTime(880, now + 0.09);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.start(now);
+            osc.stop(now + 0.28);
+          } else if (type === 'alert') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.setValueAtTime(180, now + 0.1);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          }
+        } catch (e) {
+          // Silencioso si el navegador bloquea autoplay
+        }
+      }
+
+      function showToast(msg, variant = 'success') {
+        const container = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const styles = {
+          success: 'bg-surfaceAlt border-laser text-laser',
+          warning: 'bg-surfaceAlt border-harvest text-harvest',
+          danger: 'bg-surfaceAlt border-danger text-danger',
+          info: 'bg-surfaceAlt border-borderLine text-txtMain',
+        };
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl font-mono text-xs font-semibold flex items-center gap-2 transition-all duration-300 ${styles[variant] || styles.info}`;
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-current"></span><span>${msg}</span>`;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(8px)';
+          setTimeout(() => el.remove(), 300);
+        }, 2600);
+      }
+
+      function triggerSyncBeam() {
+        const beams = document.querySelectorAll('.sync-beam-bar');
+        beams.forEach((b) => {
+          b.classList.remove('beam-active');
+          void b.offsetWidth;
+          b.classList.add('beam-active');
+        });
+      }
+
+      function getTruckStatus(truck) {
+        const pct = (truck.loaded / truck.capacity) * 100;
+        const remaining = truck.capacity - truck.loaded;
+        if (truck.loaded > truck.capacity) {
+          return {
+            level: 'over',
+            pct,
+            remaining,
+            color: '#EF4444',
+            textClass: 'text-danger',
+            bgClass: 'bg-danger/15 border-danger text-danger danger-pulse',
+            label: `EXCESO DE BALANZA (+${fmtKg(truck.loaded - truck.capacity)} KG) · RIESGO MULTA`,
+          };
+        }
+        if (pct >= 95) {
+          return {
+            level: 'perfect',
+            pct,
+            remaining,
+            color: '#A3E635',
+            textClass: 'text-laser',
+            bgClass: 'bg-laser/15 border-laser text-laser',
+            label: 'CARGA PERFECTA · LISTO PARA SALIR',
+          };
+        }
+        return {
+          level: 'loading',
+          pct,
+          remaining,
+          color: '#FACC15',
+          textClass: 'text-harvest',
+          bgClass: 'bg-harvest/15 border-harvest/60 text-harvest',
+          label: `FALTAN ${fmtKg(remaining)} KG PARA COMPLETAR`,
+        };
+      }
+
+      // ==================== ACCIONES DE NEGOCIO ====================
+      function registerLoad(tolvaId, customKg = null) {
+        const kg = customKg !== null ? Number(customKg) : Number(state.selectedAmounts[tolvaId] || 0);
+        if (!kg || kg <= 0) {
+          showToast('Ingresá un peso mayor a 0 kg', 'warning');
+          return;
+        }
+
+        const tolva = TOLVAS[tolvaId];
+        let destLabel = '';
+        let destType = 'truck';
+
+        if (state.destination === 'truck') {
+          state.activeTruck.loaded += kg;
+          destLabel = `CAMIÓN #${String(state.activeTruck.number).padStart(2, '0')}`;
+          const st = getTruckStatus(state.activeTruck);
+          if (st.level === 'over') playTone('alert');
+          else if (st.level === 'perfect') playTone('perfect');
+          else playTone('tap');
+        } else {
+          const bag = state.siloBags.find((b) => b.id === state.destination);
+          if (bag) {
+            bag.loaded += kg;
+            destLabel = bag.name;
+            destType = 'bag';
+            playTone('tap');
+          }
+        }
+
+        const syncStatus = state.isOnline ? 'Sincronizado' : 'En cola';
+        if (!state.isOnline) {
+          state.pendingQueue += 1;
+        }
+
+        state.history.unshift({
+          id: 'h-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          time: nowHHMM(),
+          tolva: tolvaId,
+          destinationType: destType,
+          destinationLabel: destLabel,
+          kg,
+          syncStatus,
+        });
+
+        state.lastSyncFlash = Date.now();
+        saveAndBroadcast();
+        renderAll();
+        triggerSyncBeam();
+        showToast(`+${fmtKg(kg)} kg registrados por ${tolva.name} → ${destLabel}`, state.destination === 'truck' && state.activeTruck.loaded > state.activeTruck.capacity ? 'danger' : 'success');
+      }
+
+      function undoLast() {
+        if (state.history.length === 0) {
+          showToast('No hay descargas para deshacer', 'info');
+          return;
+        }
+        const last = state.history.shift();
+        if (last.destinationType === 'truck') {
+          state.activeTruck.loaded = Math.max(0, state.activeTruck.loaded - last.kg);
+        } else {
+          const bag = state.siloBags.find((b) => b.name === last.destinationLabel);
+          if (bag) bag.loaded = Math.max(0, bag.loaded - last.kg);
+        }
+        if (last.syncStatus === 'En cola' && state.pendingQueue > 0) {
+          state.pendingQueue -= 1;
+        }
+        playTone('tap');
+        saveAndBroadcast();
+        renderAll();
+        showToast(`Se deshizo descarga de ${fmtKg(last.kg)} kg`, 'warning');
+      }
+
+      function setAmount(tolvaId, val) {
+        state.selectedAmounts[tolvaId] = Math.max(500, Math.round(Number(val) || 500));
+        renderAll();
+      }
+
+      function addNewSiloBag() {
+        const nextNum = state.siloBags.length + 1;
+        const newBag = {
+          id: 'bag-' + nextNum + '-' + Date.now(),
+          name: `SILOBOLSA #${String(nextNum).padStart(2, '0')}`,
+          capacity: 200000,
+          loaded: 0,
+        };
+        state.siloBags.push(newBag);
+        state.destination = newBag.id;
+        saveAndBroadcast();
+        renderAll();
+        showToast(`${newBag.name} creada y seleccionada`, 'success');
+      }
+
+      function toggleConnectivity() {
+        state.isOnline = !state.isOnline;
+        if (state.isOnline && state.pendingQueue > 0) {
+          const count = state.pendingQueue;
+          state.history = state.history.map((h) => ({ ...h, syncStatus: 'Sincronizado' }));
+          state.pendingQueue = 0;
+          playTone('perfect');
+          showToast(`¡En línea! Se sincronizaron ${count} descargas en cola`, 'success');
+        } else if (state.isOnline) {
+          showToast('Conectado a 4G / Starlink · Sync en la nube', 'success');
+        } else {
+          showToast('Modo Sin Señal · Guardando en red local P2P', 'warning');
+        }
+        saveAndBroadcast();
+        renderAll();
+      }
+
+      // ==================== GENERADORES DE SVG ====================
+      function buildTruckSvg(truck) {
+        const st = getTruckStatus(truck);
+        const clampedPct = Math.min(100, Math.max(0, st.pct));
+        const boxWidth = 178;
+        const boxHeight = 52;
+        const fillH = (clampedPct / 100) * boxHeight;
+        const fillY = 26 + (boxHeight - fillH);
+        const grainColor = st.level === 'over' ? '#EF4444' : st.level === 'perfect' ? '#A3E635' : '#FACC15';
+
+        return `
+          <svg viewBox="0 0 280 105" class="w-full h-auto overflow-visible" role="img" aria-label="Nivel de carga del camión">
+            <!-- Carretera / rastrojo -->
+            <line x1="6" y1="94" x2="274" y2="94" stroke="#263022" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="16" y1="99" x2="48" y2="99" stroke="#263022" stroke-width="1.5" stroke-dasharray="6 6"/>
+            <line x1="116" y1="99" x2="178" y2="99" stroke="#263022" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+            <!-- Caja cerealera (Rayos X) -->
+            <rect x="14" y="24" width="${boxWidth + 4}" height="${boxHeight + 4}" rx="4" fill="#0A0D09" stroke="${st.level === 'over' ? '#EF4444' : '#3B4935'}" stroke-width="2"/>
+            <!-- Nivel de grano animado -->
+            <clipPath id="grainClip-${truck.number}-${Math.random().toString(36).slice(2,5)}">
+              <rect x="16" y="26" width="${boxWidth}" height="${boxHeight}" rx="2"/>
+            </clipPath>
+            <rect x="16" y="${fillY}" width="${boxWidth}" height="${fillH}" fill="${grainColor}" fill-opacity="0.88" class="svg-fill-transition"/>
+            <!-- Textura sutil de grano / ondas -->
+            <path d="M16 ${fillY + 2} Q 60 ${fillY - 2}, 105 ${fillY + 2} T 194 ${fillY + 2}" stroke="#FFFFFF" stroke-opacity="0.25" stroke-width="1.5" fill="none"/>
+
+            <!-- Línea de tope legal 100% -->
+            <line x1="12" y1="26" x2="200" y2="26" stroke="#A3E635" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.7"/>
+            <!-- Marcas de referencia 25% / 50% / 75% -->
+            <line x1="16" y1="39" x2="26" y2="39" stroke="#8F9E88" stroke-opacity="0.4" stroke-width="1"/>
+            <line x1="16" y1="52" x2="32" y2="52" stroke="#8F9E88" stroke-opacity="0.5" stroke-width="1"/>
+            <line x1="16" y1="65" x2="26" y2="65" stroke="#8F9E88" stroke-opacity="0.4" stroke-width="1"/>
+
+            <!-- Chasis -->
+            <rect x="14" y="79" width="242" height="6" rx="2" fill="#263022"/>
+
+            <!-- Cabina -->
+            <path d="M204 42 H234 L256 60 V79 H204 V42 Z" fill="#171C15" stroke="#4D5D46" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M210 47 H231 L246 60 H210 V47 Z" fill="#0A0D09" stroke="#3B4935" stroke-width="1.2"/>
+            <!-- Luz delantera -->
+            <rect x="252" y="69" width="5" height="5" rx="1" fill="${st.level === 'over' ? '#EF4444' : '#FACC15'}"/>
+
+            <!-- Ruedas -->
+            ${[42, 70, 166, 228].map((cx) => `
+              <g>
+                <circle cx="${cx}" cy="87" r="9.5" fill="#0A0D09" stroke="#8F9E88" stroke-width="2.2"/>
+                <circle cx="${cx}" cy="87" r="4" fill="#263022"/>
+              </g>
+            `).join('')}
+
+            <!-- Porcentaje superpuesto dentro de caja -->
+            <text x="105" y="59" text-anchor="middle" fill="#0A0D09" font-family="'Barlow Condensed', sans-serif" font-weight="800" font-size="22" opacity="${clampedPct > 28 ? 0.92 : 0}">
+              ${st.pct.toFixed(1)}%
+            </text>
+          </svg>
+        `;
+      }
+
+      function buildSiloBagSvg(bag) {
+        const pct = Math.min(100, (bag.loaded / bag.capacity) * 100);
+        const fillW = (pct / 100) * 212;
+        return `
+          <svg viewBox="0 0 260 80" class="w-full h-auto" role="img" aria-label="Nivel de silobolsa">
+            <line x1="10" y1="68" x2="250" y2="68" stroke="#263022" stroke-width="2"/>
+            <!-- Cuerpo blanco de la silobolsa -->
+            <rect x="22" y="22" width="216" height="44" rx="20" fill="#171C15" stroke="#E2E8F0" stroke-width="2.2"/>
+            <!-- Nivel acumulado -->
+            <rect x="24" y="24" width="${Math.max(0, fillW)}" height="40" rx="18" fill="#A3E635" fill-opacity="0.85" class="svg-fill-transition"/>
+            <text x="130" y="51" text-anchor="middle" fill="${pct > 50 ? '#0A0D09' : '#F8FAF7'}" font-family="'Barlow Condensed', sans-serif" font-weight="800" font-size="20">
+              ${(bag.loaded / 1000).toFixed(1)} t / ${(bag.capacity / 1000).toFixed(0)} t
+            </text>
+          </svg>
+        `;
+      }
+
+      // ==================== RENDER: TARJETA OPERATIVA DE TOLVA ====================
+      function buildTolvaPanelHtml(tolvaId, isDual = false) {
+        const tolva = TOLVAS[tolvaId];
+        const truck = state.activeTruck;
+        const st = getTruckStatus(truck);
+        const activeBag = state.siloBags.find((b) => b.id === state.destination);
+        const isTruck = state.destination === 'truck';
+        const selectedKg = state.selectedAmounts[tolvaId] || 6000;
+        const willOverflow = isTruck && truck.loaded + selectedKg > truck.capacity;
+        const exactToFill = Math.max(0, truck.capacity - truck.loaded);
+
+        return `
+          <div class="rugged-phone rounded-2xl overflow-hidden flex flex-col">
+            <!-- Cabecera del teléfono -->
+            <div class="px-4 py-2.5 border-b border-borderLine bg-surfaceAlt flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full" style="background:${tolva.color}; box-shadow: 0 0 8px ${tolva.color}"></span>
+                <span class="font-display font-bold text-lg tracking-wide uppercase">${tolva.name}</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-bgBase border border-borderLine text-txtMuted">${tolva.driver}</span>
+              </div>
+              <span class="font-mono text-[10px] flex items-center gap-1 ${state.isOnline ? 'text-laser' : 'text-harvest'}">
+                <span class="w-1.5 h-1.5 rounded-full ${state.isOnline ? 'bg-laser' : 'bg-harvest'}"></span>
+                ${state.isOnline ? '4G OK' : 'P2P'}
+              </span>
+            </div>
+
+            <div class="p-3.5 sm:p-4 space-y-3.5 flex-1 flex flex-col">
+              <!-- Switch de Destino 1 Toque -->
+              <div class="flex gap-1.5 flex-wrap">
+                <button data-dest="truck" class="dest-btn flex-1 min-w-[110px] py-2 px-2.5 rounded-xl border font-display font-bold text-sm uppercase tracking-wide transition ${isTruck ? 'bg-laser/15 border-laser text-laser' : 'bg-bgBase border-borderLine text-txtMuted hover:text-txtMain'}">
+                  CAMIÓN #${String(truck.number).padStart(2, '0')}
+                </button>
+                ${state.siloBags.map((b) => `
+                  <button data-dest="${b.id}" class="dest-btn flex-1 min-w-[100px] py-2 px-2.5 rounded-xl border font-display font-bold text-sm uppercase tracking-wide transition ${state.destination === b.id ? 'bg-laser/15 border-laser text-laser' : 'bg-bgBase border-borderLine text-txtMuted hover:text-txtMain'}">
+                    ${b.name.replace('SILOBOLSA', 'BOLSA')}
+                  </button>
+                `).join('')}
+                <button data-action="add-bag" title="Nueva Silobolsa" class="py-2 px-2.5 rounded-xl border border-dashed border-borderLine text-txtMuted hover:text-laser hover:border-laser font-mono text-xs transition">
+                  + Bolsa
+                </button>
+              </div>
+
+              <!-- Visualizador Hero: Camión o Silobolsa -->
+              ${isTruck ? `
+                <div class="bg-bgBase border border-borderLine rounded-xl p-3 space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="font-mono text-[10px] text-txtMuted uppercase">Patente ${truck.plate} · Tara ${fmtKg(truck.tara)} kg</div>
+                      <div class="font-display font-extrabold text-4xl sm:text-5xl tabular-nums leading-none mt-0.5 ${st.textClass}">
+                        ${fmtKg(truck.loaded)} <span class="text-xl text-txtMuted">KG</span>
+                      </div>
+                    </div>
+                    <div class="text-right">
+                      <div class="font-mono text-[10px] text-txtMuted uppercase">Peso Bruto</div>
+                      <div class="font-mono text-sm font-bold text-txtMain tabular-nums">${fmtKg(truck.tara + truck.loaded)} kg</div>
+                      <!-- Selector capacidad -->
+                      <div class="flex gap-1 justify-end mt-1.5">
+                        ${CAPACITIES.map((cap) => `
+                          <button data-cap="${cap}" class="cap-btn font-mono text-[9px] px-1.5 py-0.5 rounded border transition ${truck.capacity === cap ? 'border-laser text-laser bg-laser/10' : 'border-borderLine text-txtMuted hover:text-txtMain'}">
+                            ${cap / 1000}t
+                          </button>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+
+                  ${buildTruckSvg(truck)}
+
+                  <div class="px-2.5 py-1.5 rounded-lg border font-display font-bold text-center text-sm tracking-wide uppercase ${st.bgClass}">
+                    ${st.label}
+                  </div>
+                </div>
+              ` : `
+                <div class="bg-bgBase border border-borderLine rounded-xl p-3 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <div class="font-mono text-[10px] text-txtMuted uppercase">Embolsado en Lote</div>
+                    <div class="font-mono text-[10px] text-laser font-bold">ACUMULADO EXACTO</div>
+                  </div>
+                  <div class="font-display font-extrabold text-4xl text-laser tabular-nums leading-none">
+                    ${fmtKg(activeBag.loaded)} <span class="text-xl text-txtMuted">KG</span>
+                  </div>
+                  ${buildSiloBagSvg(activeBag)}
+                </div>
+              `}
+
+              <!-- Panel de Carga Rápida Táctil -->
+              <div class="space-y-2.5 mt-auto">
+                <div class="grid grid-cols-4 gap-1.5">
+                  ${QUICK_PRESETS.map((kg) => `
+                    <button data-tolva="${tolvaId}" data-preset="${kg}" class="preset-btn py-2 rounded-lg border font-mono text-[11px] font-bold tabular-nums transition active:scale-95 ${selectedKg === kg ? 'bg-harvest text-bgBase border-harvest' : 'bg-surfaceAlt border-borderLine text-txtMain hover:border-harvest/60'}">
+                      +${(kg / 1000).toFixed(1)}t
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <button data-tolva="${tolvaId}" data-step="-500" class="step-btn w-12 h-11 rounded-xl bg-surfaceAlt border border-borderLine font-mono font-bold text-sm text-txtMain hover:border-laser transition active:scale-95">-500</button>
+                  <input data-tolva="${tolvaId}" type="number" step="100" value="${selectedKg}"
+                    class="kg-input flex-1 h-11 bg-bgBase border border-borderLine rounded-xl text-center font-display font-bold text-2xl tabular-nums text-txtMain focus:outline-none focus:border-laser" />
+                  <button data-tolva="${tolvaId}" data-step="500" class="step-btn w-12 h-11 rounded-xl bg-surfaceAlt border border-borderLine font-mono font-bold text-sm text-txtMain hover:border-laser transition active:scale-95">+500</button>
+                </div>
+
+                <!-- Asistente preventivo de balanza -->
+                ${willOverflow && exactToFill > 0 ? `
+                  <div class="p-2.5 rounded-xl bg-danger/15 border border-danger/50 flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-mono text-[10px] text-danger font-semibold">⚠ Supera tope legal (+${fmtKg(truck.loaded + selectedKg - truck.capacity)} kg)</span>
+                    <button data-tolva="${tolvaId}" data-exact="${exactToFill}" class="exact-btn px-2.5 py-1 rounded-lg bg-laser text-bgBase font-mono text-[10px] font-bold hover:brightness-110 transition">
+                      Cargar exacto ${fmtKg(exactToFill)} kg
+                    </button>
+                  </div>
+                ` : ''}
+
+                <!-- Botón principal XL -->
+                <button data-tolva="${tolvaId}" class="register-btn w-full py-3.5 rounded-xl bg-laser text-bgBase font-display font-extrabold text-xl uppercase tracking-wider shadow-lg shadow-laser/10 hover:brightness-110 active:scale-[0.98] transition flex items-center justify-center gap-2">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  REGISTRAR ${fmtKg(selectedKg)} KG
+                </button>
+
+                <!-- Botones secundarios -->
+                <div class="flex gap-2">
+                  <button data-action="undo" class="flex-1 py-2 rounded-xl border border-borderLine bg-surfaceAlt font-mono text-[11px] text-txtMuted hover:text-harvest hover:border-harvest/40 transition">
+                    Deshacer última
+                  </button>
+                  ${isTruck ? `
+                    <button data-action="open-dispatch" class="flex-1 py-2 rounded-xl border border-harvest/50 bg-harvest/10 font-mono text-[11px] font-bold text-harvest hover:bg-harvest/20 transition">
+                      Cerrar y Despachar
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // ==================== RENDER: HISTORIAL COMPACTO ====================
+      function buildHistoryHtml() {
+        return `
+          <div class="bg-surface border border-borderLine rounded-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-borderLine bg-surfaceAlt flex items-center justify-between">
+              <h3 class="font-display font-bold text-lg uppercase tracking-wide text-txtMain">Historial en Vivo de Descargas</h3>
+              <span class="font-mono text-[11px] text-txtMuted">${state.history.length} registros</span>
+            </div>
+            <div class="divide-y divide-borderLine/70 max-h-64 overflow-y-auto">
+              ${state.history.length === 0 ? `
+                <div class="p-6 text-center font-mono text-xs text-txtMuted">Sin descargas registradas todavía.</div>
+              ` : state.history.map((item) => {
+                const t = TOLVAS[item.tolva] || TOLVAS.red;
+                const statusStyle = item.syncStatus === 'Sincronizado'
+                  ? 'text-laser border-laser/40 bg-laser/10'
+                  : item.syncStatus === 'En cola'
+                    ? 'text-harvest border-harvest/40 bg-harvest/10'
+                    : 'text-txtMuted border-borderLine bg-bgBase';
+                return `
+                  <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-surfaceAlt/50 transition">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="font-mono text-[11px] text-txtMuted tabular-nums shrink-0">${item.time}</span>
+                      <span class="px-2 py-0.5 rounded border font-mono text-[10px] font-bold shrink-0 ${t.badgeBg}">${t.name.replace('TOLVA ', '')}</span>
+                      <span class="font-mono text-[11px] text-txtMain truncate">→ ${item.destinationLabel}</span>
+                    </div>
+                    <div class="flex items-center gap-2.5 shrink-0">
+                      <span class="font-display font-bold text-base tabular-nums text-txtMain">+${fmtKg(item.kg)} kg</span>
+                      <span class="font-mono text-[9px] px-1.5 py-0.5 rounded border ${statusStyle}">${item.syncStatus}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      // ==================== RENDER: VISTA DUEÑO ====================
+      function renderOwnerView() {
+        const lot = LOTS[state.activeLotId];
+        const totalTrucksDispatchedKg = state.dispatchedTrucks.reduce((a, b) => a + b.loaded, 0);
+        const totalBagsKg = state.siloBags.reduce((a, b) => a + b.loaded, 0);
+        const totalHarvestKg = totalTrucksDispatchedKg + state.activeTruck.loaded + totalBagsKg;
+        const rindeQqHa = totalHarvestKg / 100 / lot.ha;
+
+        const avgEfficiency = state.dispatchedTrucks.length > 0
+          ? state.dispatchedTrucks.reduce((acc, t) => acc + (t.loaded / t.capacity) * 100, 0) / state.dispatchedTrucks.length
+          : 0;
+
+        // Kilos protegidos respecto a promedio manual de 26.000 kg/camión
+        const protectedKg = state.dispatchedTrucks
+          .filter((t) => t.method === 'Tolva Sync')
+          .reduce((acc, t) => acc + Math.max(0, t.loaded - 26000), 0);
+
+        const maxBarCap = Math.max(33000, ...state.dispatchedTrucks.map((t) => t.capacity), state.activeTruck.capacity);
+
+        const el = document.getElementById('view-owner');
+        el.innerHTML = `
+          <!-- Cabecera ejecutiva -->
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-surface border border-borderLine rounded-2xl p-4 sm:p-5">
+            <div>
+              <div class="font-mono text-[11px] text-laser uppercase tracking-wider">Tablero Ejecutivo · ${lot.name}</div>
+              <h2 class="font-display font-extrabold text-3xl sm:text-4xl uppercase text-txtMain leading-tight">Resumen en Tiempo Real · ${lot.crop} (${lot.ha} ha)</h2>
+            </div>
+            <button id="openWaBtn" type="button" class="px-4 py-3 rounded-xl bg-tolvaGreen text-bgBase font-display font-extrabold text-lg uppercase flex items-center gap-2 hover:brightness-110 active:scale-[0.98] transition shadow-lg shadow-tolvaGreen/15">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+              </svg>
+              Generar Parte Nocturno (WhatsApp)
+            </button>
+          </div>
+
+          <!-- 4 KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-surface border border-borderLine rounded-2xl p-4">
+              <div class="font-mono text-[10px] text-txtMuted uppercase">Total Cosechado (Lote)</div>
+              <div class="font-display font-extrabold text-3xl sm:text-4xl text-txtMain tabular-nums mt-1">${fmtKg(totalHarvestKg)} <span class="text-lg text-txtMuted">kg</span></div>
+              <div class="font-mono text-xs text-laser mt-1">${(totalHarvestKg / 1000).toFixed(1)} toneladas netas</div>
+            </div>
+            <div class="bg-surface border border-borderLine rounded-2xl p-4">
+              <div class="font-mono text-[10px] text-txtMuted uppercase">Rinde en Vivo</div>
+              <div class="font-display font-extrabold text-3xl sm:text-4xl text-harvest tabular-nums mt-1">${rindeQqHa.toFixed(1)} <span class="text-lg text-txtMuted">qq/ha</span></div>
+              <div class="font-mono text-xs text-txtMuted mt-1">Sobre ${lot.ha} ha del lote</div>
+            </div>
+            <div class="bg-surface border border-borderLine rounded-2xl p-4">
+              <div class="font-mono text-[10px] text-txtMuted uppercase">Eficiencia de Flete</div>
+              <div class="font-display font-extrabold text-3xl sm:text-4xl text-laser tabular-nums mt-1">${avgEfficiency.toFixed(1)}%</div>
+              <div class="font-mono text-xs text-txtMuted mt-1">${state.dispatchedTrucks.length} camiones despachados hoy</div>
+            </div>
+            <div class="bg-surface border border-borderLine rounded-2xl p-4">
+              <div class="font-mono text-[10px] text-txtMuted uppercase">Kilos Protegidos Hoy</div>
+              <div class="font-display font-extrabold text-3xl sm:text-4xl text-laser tabular-nums mt-1">+${fmtKg(protectedKg)} <span class="text-lg text-txtMuted">kg</span></div>
+              <div class="font-mono text-xs text-txtMuted mt-1">vs. carga manual (26.000 kg)</div>
+            </div>
+          </div>
+
+          <!-- Gráfico Comparativo de Camiones + Estado Silobolsas -->
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+            <!-- Barras Comparativas -->
+            <div class="lg:col-span-3 bg-surface border border-borderLine rounded-2xl p-5 flex flex-col">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-display font-bold text-xl uppercase text-txtMain">Aprovechamiento por Camión</h3>
+                  <p class="font-mono text-[11px] text-txtMuted">Comparado contra tope legal objetivo (30.000 kg)</p>
+                </div>
+                <span class="font-mono text-[10px] px-2 py-1 rounded border border-laser/40 text-laser bg-laser/10">LÍNEA 30t</span>
+              </div>
+              <div class="relative flex-1 min-h-[210px] flex items-end gap-4 sm:gap-6 pt-8 pb-2 px-2 border-b border-borderLine">
+                <!-- Línea punteada 30.000 kg -->
+                <div class="absolute left-0 right-0 border-t border-dashed border-laser/60 pointer-events-none" style="bottom: ${(30000 / maxBarCap) * 100}%">
+                  <span class="absolute right-0 -top-4 font-mono text-[9px] text-laser">30.000 kg</span>
+                </div>
+                ${[...state.dispatchedTrucks, { ...state.activeTruck, method: 'En carga' }].map((t) => {
+                  const pctH = Math.min(100, (t.loaded / maxBarCap) * 100);
+                  const fillPct = (t.loaded / t.capacity) * 100;
+                  const barColor = t.loaded > t.capacity ? 'bg-danger' : fillPct >= 95 ? 'bg-laser' : 'bg-harvest';
+                  return `
+                    <div class="flex-1 flex flex-col items-center gap-1.5 h-full justify-end z-10">
+                      <span class="font-mono text-[10px] font-bold tabular-nums text-txtMain">${(t.loaded / 1000).toFixed(1)}t</span>
+                      <div class="w-full max-w-[68px] ${barColor} rounded-t-lg transition-all duration-500" style="height: ${Math.max(4, pctH)}%"></div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex gap-4 sm:gap-6 px-2 pt-2">
+                ${[...state.dispatchedTrucks, { ...state.activeTruck, method: 'En carga' }].map((t) => `
+                  <div class="flex-1 text-center">
+                    <div class="font-display font-bold text-sm text-txtMain">CAM #${String(t.number).padStart(2, '0')}</div>
+                    <div class="font-mono text-[9px] text-txtMuted truncate">${t.method}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Estado de Silobolsas -->
+            <div class="lg:col-span-2 bg-surface border border-borderLine rounded-2xl p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-xl uppercase text-txtMain">Estado de Silobolsas</h3>
+                <span class="font-mono text-[11px] text-laser">${(totalBagsKg / 1000).toFixed(1)} t total</span>
+              </div>
+              <div class="space-y-3">
+                ${state.siloBags.map((b) => {
+                  const pct = Math.min(100, (b.loaded / b.capacity) * 100);
+                  return `
+                    <div class="bg-bgBase border border-borderLine rounded-xl p-3.5 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="font-display font-bold text-lg text-txtMain">${b.name}</span>
+                        <span class="font-mono text-xs font-bold text-laser tabular-nums">${fmtKg(b.loaded)} kg</span>
+                      </div>
+                      <div class="h-3 rounded-full bg-surfaceAlt overflow-hidden border border-borderLine">
+                        <div class="h-full bg-laser transition-all duration-500" style="width:${pct}%"></div>
+                      </div>
+                      <div class="flex justify-between font-mono text-[10px] text-txtMuted">
+                        <span>${pct.toFixed(1)}% ocupado</span>
+                        <span>Cap. ref. ${(b.capacity / 1000).toFixed(0)} t</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          ${buildHistoryHtml()}
+        `;
+
+        const openWaBtn = document.getElementById('openWaBtn');
+        if (openWaBtn) openWaBtn.addEventListener('click', openWhatsappModal);
+      }
+
+      // ==================== RENDER GENERAL ====================
+      function renderHeader() {
+        const lotSel = document.getElementById('lotSelector');
+        lotSel.innerHTML = Object.values(LOTS).map((l) =>
+          `<option value="${l.id}" ${l.id === state.activeLotId ? 'selected' : ''}>${l.name} (${l.crop} · ${l.ha} ha)</option>`
+        ).join('');
+
+        const connBtn = document.getElementById('connectivityBtn');
+        const connDot = document.getElementById('connDot');
+        const connText = document.getElementById('connText');
+        const pendingBadge = document.getElementById('pendingBadge');
+
+        if (state.isOnline) {
+          connBtn.className = 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border font-mono text-[11px] font-semibold transition active:scale-95 border-laser/50 bg-laser/10 text-laser';
+          connDot.className = 'w-2 h-2 rounded-full bg-laser sync-pulse';
+          connText.textContent = '4G / STARLINK · EN LÍNEA';
+        } else {
+          connBtn.className = 'flex items-center gap-2 px-2.5 py-1.5 rounded-lg border font-mono text-[11px] font-semibold transition active:scale-95 border-harvest/50 bg-harvest/10 text-harvest';
+          connDot.className = 'w-2 h-2 rounded-full bg-harvest';
+          connText.textContent = 'SYNC P2P · SIN SEÑAL';
+        }
+
+        if (state.pendingQueue > 0 && !state.isOnline) {
+          pendingBadge.classList.remove('hidden');
+          pendingBadge.textContent = `${state.pendingQueue} pend.`;
+        } else {
+          pendingBadge.classList.add('hidden');
+        }
+
+        document.getElementById('soundIconOn').classList.toggle('hidden', !state.soundEnabled);
+        document.getElementById('soundIconOff').classList.toggle('hidden', state.soundEnabled);
+
+        document.querySelectorAll('.view-tab').forEach((btn) => {
+          const active = btn.dataset.view === state.activeView;
+          btn.className = active
+            ? 'view-tab py-2 px-2 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide uppercase transition flex items-center justify-center gap-1.5 bg-laser text-bgBase shadow'
+            : 'view-tab py-2 px-2 rounded-lg font-display font-bold text-sm sm:text-base tracking-wide uppercase transition flex items-center justify-center gap-1.5 text-txtMuted hover:text-txtMain hover:bg-surfaceAlt';
+        });
+      }
+
+      function renderDualView() {
+        const el = document.getElementById('view-dual');
+        el.innerHTML = `
+          <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 lg:gap-3 items-stretch">
+            ${buildTolvaPanelHtml('red', true)}
+
+            <!-- Puente visual de sincronización P2P -->
+            <div class="flex lg:flex-col items-center justify-center gap-2 py-1 lg:px-2">
+              <div class="hidden lg:block w-px flex-1 bg-borderLine"></div>
+              <div class="flex flex-col items-center gap-1.5 px-3 py-2 rounded-2xl bg-surface border border-borderLine shadow-lg">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-tolvaRed"></span>
+                  <div class="w-12 h-1.5 rounded-full bg-bgBase overflow-hidden relative">
+                    <div class="sync-beam-bar absolute inset-0 bg-gradient-to-r from-tolvaRed via-harvest to-laser origin-left"></div>
+                  </div>
+                  <span class="w-2 h-2 rounded-full bg-tolvaGreen"></span>
+                </div>
+                <span class="font-mono text-[10px] font-bold text-laser tracking-wider">SYNC &lt; 0.2s</span>
+                <span class="font-mono text-[9px] text-txtMuted uppercase">${state.isOnline ? 'Nube en vivo' : 'Red local P2P'}</span>
+              </div>
+              <div class="hidden lg:block w-px flex-1 bg-borderLine"></div>
+            </div>
+
+            ${buildTolvaPanelHtml('green', true)}
+          </div>
+
+          ${buildHistoryHtml()}
+        `;
+      }
+
+      function renderCabinView() {
+        const el = document.getElementById('view-cabin');
+        el.innerHTML = `
+          <div class="grid grid-cols-2 gap-2">
+            <button data-cabin-tolva="red" class="cabin-sel py-2.5 rounded-xl border font-display font-bold text-lg uppercase transition ${state.cabinTolva === 'red' ? 'bg-tolvaRed/20 border-tolvaRed text-tolvaRed' : 'bg-surface border-borderLine text-txtMuted'}">
+              Tolva Roja · Juan
+            </button>
+            <button data-cabin-tolva="green" class="cabin-sel py-2.5 rounded-xl border font-display font-bold text-lg uppercase transition ${state.cabinTolva === 'green' ? 'bg-tolvaGreen/20 border-tolvaGreen text-laser' : 'bg-surface border-borderLine text-txtMuted'}">
+              Tolva Verde · Marcos
+            </button>
+          </div>
+          ${buildTolvaPanelHtml(state.cabinTolva, false)}
+          ${buildHistoryHtml()}
+        `;
+      }
+
+      function renderAll() {
+        renderHeader();
+        document.getElementById('view-dual').classList.toggle('hidden', state.activeView !== 'dual');
+        document.getElementById('view-cabin').classList.toggle('hidden', state.activeView !== 'cabin');
+        document.getElementById('view-owner').classList.toggle('hidden', state.activeView !== 'owner');
+
+        if (state.activeView === 'dual') renderDualView();
+        else if (state.activeView === 'cabin') renderCabinView();
+        else renderOwnerView();
+
+        bindDynamicEvents();
+      }
+
+      // ==================== MODALES ====================
+      function openDispatchModal() {
+        const truck = state.activeTruck;
+        const pct = ((truck.loaded / truck.capacity) * 100).toFixed(1);
+        document.getElementById('dispatchModalSub').textContent = `CAMIÓN #${String(truck.number).padStart(2, '0')} · Patente ${truck.plate}`;
+        document.getElementById('dispatchSummaryGrid').innerHTML = `
+          <div class="bg-bgBase border border-borderLine rounded-xl p-3">
+            <div class="font-mono text-[10px] text-txtMuted uppercase">Kilos Netos</div>
+            <div class="font-display font-extrabold text-2xl text-laser tabular-nums">${fmtKg(truck.loaded)} kg</div>
+          </div>
+          <div class="bg-bgBase border border-borderLine rounded-xl p-3">
+            <div class="font-mono text-[10px] text-txtMuted uppercase">Aprovechamiento</div>
+            <div class="font-display font-extrabold text-2xl text-harvest tabular-nums">${pct}%</div>
+          </div>
+          <div class="bg-bgBase border border-borderLine rounded-xl p-3">
+            <div class="font-mono text-[10px] text-txtMuted uppercase">Tara</div>
+            <div class="font-mono text-sm font-bold text-txtMain tabular-nums">${fmtKg(truck.tara)} kg</div>
+          </div>
+          <div class="bg-bgBase border border-borderLine rounded-xl p-3">
+            <div class="font-mono text-[10px] text-txtMuted uppercase">Peso Bruto</div>
+            <div class="font-mono text-sm font-bold text-txtMain tabular-nums">${fmtKg(truck.tara + truck.loaded)} kg</div>
+          </div>
+        `;
+        const m = document.getElementById('dispatchModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeDispatchModal() {
+        const m = document.getElementById('dispatchModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      function confirmDispatch() {
+        const porte = document.getElementById('dispatchPorte').value.trim() || `CP-0001-048${900 + state.activeTruck.number}`;
+        const driver = document.getElementById('dispatchDriver').value.trim() || 'A confirmar';
+        const dispatched = {
+          ...state.activeTruck,
+          method: 'Tolva Sync',
+          porte,
+          driver,
+          time: nowHHMM(),
+        };
+        state.dispatchedTrucks.push(dispatched);
+        const nextNum = state.activeTruck.number + 1;
+        state.activeTruck = {
+          number: nextNum,
+          plate: `AF ${100 + nextNum * 37} ZZ`,
+          tara: 14500,
+          capacity: state.activeTruck.capacity,
+          loaded: 0,
+        };
+        document.getElementById('dispatchPorte').value = '';
+        document.getElementById('dispatchDriver').value = '';
+        closeDispatchModal();
+        playTone('perfect');
+        saveAndBroadcast();
+        renderAll();
+        showToast(`Camión #${String(dispatched.number).padStart(2, '0')} despachado. Abierto Camión #${String(nextNum).padStart(2, '0')}`, 'success');
+      }
+
+      function openWhatsappModal() {
+        const lot = LOTS[state.activeLotId];
+        const totalBagsKg = state.siloBags.reduce((a, b) => a + b.loaded, 0);
+        const totalTrucksKg = state.dispatchedTrucks.reduce((a, b) => a + b.loaded, 0) + state.activeTruck.loaded;
+        const totalHarvestKg = totalTrucksKg + totalBagsKg;
+        const rinde = (totalHarvestKg / 100 / lot.ha).toFixed(1);
+        const avgEff = state.dispatchedTrucks.length > 0
+          ? (state.dispatchedTrucks.reduce((acc, t) => acc + (t.loaded / t.capacity) * 100, 0) / state.dispatchedTrucks.length).toFixed(1)
+          : '0.0';
+
+        const msg = `🌾 *PARTE NOCTURNO · TOLVA SYNC*
+📍 *${lot.name}* (${lot.crop} · ${lot.ha} ha)
+⏱ Cierre: ${nowHHMM()} hs
+
+🚛 *CAMIONES DESPACHADOS (${state.dispatchedTrucks.length})*
+${state.dispatchedTrucks.map((t) => `• Camión #${String(t.number).padStart(2, '0')} (${t.plate}): *${fmtKg(t.loaded)} kg* (${((t.loaded / t.capacity) * 100).toFixed(1)}%)`).join('\n')}
+• Camión #${String(state.activeTruck.number).padStart(2, '0')} (en carga): ${fmtKg(state.activeTruck.loaded)} kg
+
+🛍 *SILOBOLSAS*
+${state.siloBags.map((b) => `• ${b.name}: *${fmtKg(b.loaded)} kg*`).join('\n')}
+
+📊 *RESUMEN DEL DÍA*
+• Total cosechado: *${fmtKg(totalHarvestKg)} kg (${(totalHarvestKg / 1000).toFixed(1)} t)*
+• Rinde en vivo: *${rinde} qq/ha*
+• Eficiencia de flete: *${avgEff}%*
+
+_Enviado automáticamente con Tolva Sync_`;
+
+        document.getElementById('waPreviewText').textContent = msg;
+        document.getElementById('copyWaBtnLabel').textContent = 'Copiar mensaje para WhatsApp';
+        const m = document.getElementById('whatsappModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+
+      function closeWaModal() {
+        const m = document.getElementById('whatsappModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      function copyWhatsappMessage() {
+        const text = document.getElementById('waPreviewText').textContent;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          document.getElementById('copyWaBtnLabel').textContent = '¡Copiado! Listo para pegar';
+          playTone('perfect');
+          showToast('Parte nocturno copiado al portapapeles', 'success');
+        } catch (err) {
+          showToast('No se pudo copiar automáticamente', 'warning');
+        }
+        document.body.removeChild(ta);
+      }
+
+      // ==================== BINDING DE EVENTOS ====================
+      function bindDynamicEvents() {
+        document.querySelectorAll('.dest-btn').forEach((btn) => {
+          btn.onclick = () => {
+            state.destination = btn.dataset.dest;
+            saveAndBroadcast();
+            renderAll();
+          };
+        });
+
+        document.querySelectorAll('.cap-btn').forEach((btn) => {
+          btn.onclick = () => {
+            state.activeTruck.capacity = Number(btn.dataset.cap);
+            saveAndBroadcast();
+            renderAll();
+          };
+        });
+
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+          btn.onclick = () => setAmount(btn.dataset.tolva, btn.dataset.preset);
+        });
+
+        document.querySelectorAll('.step-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const t = btn.dataset.tolva;
+            const step = Number(btn.dataset.step);
+            setAmount(t, (state.selectedAmounts[t] || 6000) + step);
+          };
+        });
+
+        document.querySelectorAll('.kg-input').forEach((input) => {
+          input.onchange = () => setAmount(input.dataset.tolva, input.value);
+        });
+
+        document.querySelectorAll('.exact-btn').forEach((btn) => {
+          btn.onclick = () => {
+            const t = btn.dataset.tolva;
+            const exact = Number(btn.dataset.exact);
+            setAmount(t, exact);
+            registerLoad(t, exact);
+          };
+        });
+
+        document.querySelectorAll('.register-btn').forEach((btn) => {
+          btn.onclick = () => registerLoad(btn.dataset.tolva);
+        });
+
+        document.querySelectorAll('[data-action="undo"]').forEach((btn) => {
+          btn.onclick = undoLast;
+        });
+
+        document.querySelectorAll('[data-action="open-dispatch"]').forEach((btn) => {
+          btn.onclick = openDispatchModal;
+        });
+
+        document.querySelectorAll('[data-action="add-bag"]').forEach((btn) => {
+          btn.onclick = addNewSiloBag;
+        });
+
+        document.querySelectorAll('.cabin-sel').forEach((btn) => {
+          btn.onclick = () => {
+            state.cabinTolva = btn.dataset.cabinTolva;
+            saveAndBroadcast();
+            renderAll();
+          };
+        });
+      }
+
+      // Eventos estáticos
+      document.getElementById('lotSelector').onchange = (e) => {
+        state.activeLotId = e.target.value;
+        saveAndBroadcast();
+        renderAll();
+      };
+
+      document.getElementById('connectivityBtn').onclick = toggleConnectivity;
+
+      document.getElementById('soundToggleBtn').onclick = () => {
+        state.soundEnabled = !state.soundEnabled;
+        saveAndBroadcast();
+        renderHeader();
+        if (state.soundEnabled) playTone('tap');
+      };
+
+      function resetDemo() {
+        state = getInitialState();
+        saveAndBroadcast();
+        renderAll();
+        showToast('Demo reiniciada a valores iniciales', 'info');
+      }
+
+      document.getElementById('resetDemoBtn').onclick = resetDemo;
+      document.getElementById('resetDemoBtnFooter').onclick = resetDemo;
+
+      document.querySelectorAll('.view-tab').forEach((btn) => {
+        btn.onclick = () => {
+          state.activeView = btn.dataset.view;
+          saveAndBroadcast();
+          renderAll();
+        };
+      });
+
+      document.getElementById('closeDispatchModal').onclick = closeDispatchModal;
+      document.getElementById('cancelDispatchBtn').onclick = closeDispatchModal;
+      document.getElementById('confirmDispatchBtn').onclick = confirmDispatch;
+      document.getElementById('closeWaModal').onclick = closeWaModal;
+      document.getElementById('copyWaBtn').onclick = copyWhatsappMessage;
+
+      // Arranque inicial
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
